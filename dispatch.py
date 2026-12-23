@@ -8,11 +8,11 @@ RADIUS = 5
 ACTIVE = "SELECT count(*) FROM orders WHERE rider_id=a.id AND status IN ('READY','PICKED_UP')"
 
 
-def nearest(q, oid, now):
+def nearest(q, oid, now, radius=RADIUS):
     pickup = q("""SELECT a.* FROM actors a JOIN orders o ON o.restaurant_id=a.id
                   WHERE o.id=?""", (oid,)).fetchone()
     x, y = pickup["lat"], pickup["lng"]
-    dx = RADIUS / 110
+    dx = radius / 110
     dy = dx / max(.0001, math.cos(math.radians(min(90, abs(x)+dx))))
     if abs(y)+dy >= 180:
         dy = 360
@@ -25,7 +25,7 @@ def nearest(q, oid, now):
         (oid, x+dx, x-dx, y+dy, y-dy, now-60, now))
     # Try every fresh candidate before recycling expired attempts.
     candidates = ((r["last_try"] or 0, distance(pickup, r), r["id"]) for r in rows)
-    return min((c for c in candidates if c[1] <= RADIUS), default=None)
+    return min((c for c in candidates if c[1] <= radius), default=None)
 
 
 def tick():
@@ -34,11 +34,18 @@ def tick():
     with write() as q:
         jobs = q("SELECT order_id FROM jobs WHERE due<=? ORDER BY due LIMIT 12",
                  (time.time(),)).fetchall()
+        # Count only unreserved backlog. Never widen a fresh order's radius.
+        surge = q("""SELECT 1 FROM jobs j JOIN orders o ON o.id=j.order_id
+                     WHERE o.changed<=? AND NOT EXISTS (
+                         SELECT 1 FROM offers f WHERE f.order_id=j.order_id
+                         AND f.state='open' AND f.expires>?)
+                     LIMIT 1 OFFSET 9""", (time.time()-3, time.time())).fetchone()
         for (oid,) in jobs:
             now = time.time()
             q("UPDATE offers SET state='expired' WHERE order_id=? AND state='open' AND expires<=?",
               (oid, now))
-            best = nearest(q, oid, now)
+            radius = 8 if surge and now-order(oid)["changed"] >= 3 else RADIUS
+            best = nearest(q, oid, now, radius)
             due = now + (30 if best else 1)
             if best:
                 q("INSERT INTO offers VALUES(?,?,?,?,'open')", (uid(), oid, best[2], due))
@@ -71,3 +78,33 @@ def accept(rid, offer_id):
         q("UPDATE offers SET state='won' WHERE id=?", (offer_id,))
         q("DELETE FROM jobs WHERE order_id=?", (oid,))
         return order(oid)
+
+
+def route(rid):
+    """Group nearby drops at one pickup and choose the shorter delivery order."""
+    rows = db().execute("""SELECT o.id,o.status,o.restaurant_id,o.lat,o.lng,
+                          a.lat AS shop_lat,a.lng AS shop_lng
+                          FROM orders o JOIN actors a ON a.id=o.restaurant_id
+                          WHERE o.rider_id=? AND o.status IN ('READY','PICKED_UP')
+                          ORDER BY o.created,o.id""", (rid,)).fetchall()
+    remaining = list(rows)
+    trips = []
+    while remaining:
+        first = remaining.pop(0)
+        shop = {"lat":first["shop_lat"], "lng":first["shop_lng"]}
+        drops = [first]
+        choices = [(distance(first,r),i) for i,r in enumerate(remaining)
+                   if r["restaurant_id"] == first["restaurant_id"] and
+                   r["status"] == first["status"] and distance(first,r) <= 1]
+        if choices:
+            _, index = min(choices)
+            drops.append(remaining.pop(index))
+            drops.sort(key=lambda r: distance(shop,r))
+        km = distance(shop,drops[0])
+        if len(drops) == 2:
+            km += distance(*drops)
+        trips.append(dict(restaurant_id=first["restaurant_id"], pickup=shop,
+                          status=first["status"], batched=len(drops)==2,
+                          dropoffs=[dict(order_id=r["id"],lat=r["lat"],lng=r["lng"]) for r in drops],
+                          estimated_km_from_pickup=round(km,3)))
+    return {"trips":trips}

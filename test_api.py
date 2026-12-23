@@ -185,3 +185,29 @@ class API(unittest.TestCase):
         counts = db().execute("""SELECT rider_id,count(*) FROM orders WHERE restaurant_id=?
                                 GROUP BY rider_id""",(self.shop["id"],)).fetchall()
         self.assertEqual(sorted(n for _,n in counts),[2,2])
+
+    def test_route_batching(self):
+        self.seed(16,2)
+        self.ping(self.a,0).raise_for_status()
+        ids = {self.ready("near"),self.ready("same")}
+        for _ in range(2):
+            self.accept(self.a,self.wait(self.a)).raise_for_status()
+        path = "riders/"+self.a["id"]+"/route"
+        self.assertEqual(self.c.get(path,headers=headers(self.b)).status_code,403)
+        trips = self.c.get(path,headers=headers(self.a)).json()["trips"]
+        self.assertEqual(len(trips),1)
+        self.assertTrue(trips[0]["batched"])
+        self.assertEqual({x["order_id"] for x in trips[0]["dropoffs"]},ids)
+        self.change(next(iter(ids)),"CANCELLED").raise_for_status()
+        self.assertFalse(self.c.get(path,headers=headers(self.a)).json()["trips"][0]["batched"])
+
+    def test_surge_radius(self):
+        self.seed(17)
+        self.ping(self.a,.06).raise_for_status()
+        self.ping(self.b,.09).raise_for_status()
+        ids = [self.ready(str(i)) for i in range(10)]
+        self.assertFalse(self.offers(self.a))
+        self.assertIn(self.wait(self.a,7)["order_id"],ids)
+        self.assertFalse(self.offers(self.b))
+        for oid in ids:
+            self.change(oid,"CANCELLED").raise_for_status()

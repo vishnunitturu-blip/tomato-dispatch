@@ -175,6 +175,13 @@ def location(id: str, point: Point, user=Depends(auth)):
     return {"online":True,"seen":now}
 
 
+@app.get("/api/riders/{id}/route")
+def route(id: str, user=Depends(auth)):
+    """Return this rider's active trips with compatible two-order batches."""
+    rider(user,id)
+    return dispatch.route(id)
+
+
 @app.get("/api/riders/{id}/offers")
 def offers(id: str, user=Depends(auth)):
     rider(user,id)

@@ -59,6 +59,10 @@ Customers may cancel PLACED orders. Restaurants and admins may cancel through RE
 
 Errors use `{"error":{"code":409,"message":"offer_closed"}}`. SSE sends data lines with JSON including status, rider_location, rider_id and eta_seconds. Null ETA indicates insufficient data or cancellation. Terminal deliveries return zero. A stream closes on terminal state or JWT expiry. Reconnect for current state. Use fetch streaming or curl because native EventSource cannot set a bearer header.
 
+## Dispatch under load
+
+GET /api/riders/{id}/route returns the authenticated rider's trips, grouped by restaurant and pickup stage. Two destinations within 1 km can share a route. The first stop is the one closer to the restaurant. A cancellation or delivery removes the corresponding stop on the next read. The worker widens its search from 5 to 8 km for orders waiting at least three seconds when ten or more such orders have no active reservation. Both limits use straight-line distance.
+
 ## Verification
 
 Run `python -m unittest -v` with dependencies installed. Tests launch an isolated temporary server and wait through actual 30 s and 60 s thresholds. For smoke and load tests use a fresh server per run. In a second shell activate the same virtual environment and supply the same WEBHOOK_SECRET securely. BASE_URL defaults to http://127.0.0.1:8000. No JWT signing key is needed by the simulator.
@@ -87,6 +91,6 @@ Replace the hostname with an actual DNS name. For a managed Docker service mount
 
 ## Feature status and AI usage
 
-Implemented M1–M6, local intent classification with read-only tools for M7, race checks, simulator and process-local rate limits (120 GPS updates per rider, 60 support calls per user and 60 seed calls globally per rolling minute). No route optimization, surge pricing, external LLM or frontend. See architecture for operational limitations.
+Implemented M1–M6, local intent classification with read-only tools for M7, race checks, simulator and process-local rate limits (120 GPS updates per rider, 60 support calls per user and 60 seed calls globally per rolling minute). Demand-aware radius expansion and two-order trip planning are enabled. There is no surge pricing, external LLM or frontend. See architecture for operational limitations.
 
 OpenAI Codex generated the implementation, tests, simulator, deployment configuration and documentation from the challenge brief. Codex ran the local checks and corrected a foreign-key error during integration. Human code review, production hosting and external evaluator verification remain separate steps.

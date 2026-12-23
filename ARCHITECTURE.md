@@ -58,3 +58,9 @@ SSE sends the initial authorized snapshot, checks every 400 ms, emits changes an
 Before pickup the path is rider to restaurant plus restaurant to drop-off with 90 seconds handling. After pickup only rider to destination remains. ETA uses 1.25 times straight-line distance at 24 km/h. There is no traffic feed. No fresh position means null ETA.
 
 A small multinomial Naive Bayes model scores English tracking and delay terms. get_order_status enforces ownership before returning live data. classify_delay maps evidence to an operational stage such as PAYMENT_PENDING or STALE_LOCATION. The answer renders only returned facts. Unknown queries receive a factual snapshot. No promised time, traffic incident or restaurant cause is inferred. This model has a small vocabulary and no measured general-language accuracy. The brief did not supply exact support tool names.
+
+## Demand and shared trips
+
+The default pickup radius is 5 km. The worker checks for at least ten unreserved orders that have waited three seconds across the city. In that case, orders at least three seconds old qualify for an 8 km search. Distance ordering and capacity checks still apply. Once the backlog clears, the normal search radius applies again. This is a citywide heuristic. It does not infer road congestion or change prices.
+
+GET /api/riders/{id}/route derives trips from the signed-in rider's active orders. For each oldest unpaired order, choose the closest compatible delivery within 1 km of its destination, from the same restaurant and at the same stage. Visit the nearer destination from the shop first, which minimizes the straight-line two-stop path. Orders at different stages remain separate until both are picked up. Route grouping is advisory. It never accepts on the rider's behalf or adds capacity. The customer ETA remains a single-order estimate and excludes the second stop's handling time.

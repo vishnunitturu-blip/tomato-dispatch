@@ -18,3 +18,9 @@
 - Rider offer acceptance.
 - Live location tracking.
 - End-to-end tests and deployment.
+
+## December 23, 2026
+
+Automated verification covered the earlier pending order transitions, rider selection and acceptance, the 30-second timeout, the 60-second offline rule and SSE updates through delivery. The seven HTTP integration tests passed locally. New coverage verifies route pairing, cross-rider access denial, cancellation removing a stop and the surge search radius. Live deployment requires a separate external check.
+
+Codex implemented the routing and surge changes and ran the automated checks. The rider route is advisory and the customer ETA uses a single destination.
