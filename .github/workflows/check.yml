@@ -21,3 +21,20 @@ jobs:
           trap 'kill "$pid"' EXIT
           curl --retry 10 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:8000/health
           python simulate.py 300
+  docker-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify the deployment image end to end
+        run: |
+          docker build -t tomato-ci .
+          export ENABLE_EVAL=1 JWT_SECRET=$(openssl rand -hex 32) WEBHOOK_SECRET=$(openssl rand -hex 32)
+          docker run -d --name tomato -e ENABLE_EVAL -e JWT_SECRET -e WEBHOOK_SECRET -p 127.0.0.1:8000:8000 tomato-ci
+          trap 'docker logs tomato && docker rm -f tomato' EXIT
+          curl --retry 12 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:8000/health
+          curl -fsS http://127.0.0.1:8000/docs >/dev/null
+          docker exec tomato python demo.py
+          docker restart tomato
+          curl --retry 12 --retry-all-errors --retry-delay 1 -fsS http://127.0.0.1:8000/health
+          docker exec tomato python -c "from store import db; assert db().execute(\"SELECT count(*) FROM orders WHERE status='DELIVERED'\").fetchone()[0] == 1"

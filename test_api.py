@@ -211,3 +211,28 @@ class API(unittest.TestCase):
         self.assertFalse(self.offers(self.b))
         for oid in ids:
             self.change(oid,"CANCELLED").raise_for_status()
+
+    def test_support_and_admin(self):
+        from security import token
+        self.seed(18)
+        oid = self.place().raise_for_status().json()["id"]
+        query = {"order_id":oid,"question":"Why is it late?"}
+        other = self.c.post("support/ask",headers=headers(self.other),json=query)
+        self.assertEqual(other.status_code,403)
+        admin = {"token":token("operator","admin")}
+        reply = self.c.post("support/ask",headers=headers(admin),json=query).raise_for_status().json()
+        self.assertEqual(reply["delay_reason"],"PAYMENT_PENDING")
+        self.assertEqual(reply["order"]["status"],"PLACED")
+        self.assertEqual(self.change(oid,"ACCEPTED",admin).status_code,409)
+        self.change(oid,"CANCELLED",admin).raise_for_status()
+
+    def test_rate_limit_is_per_actor(self):
+        self.seed(19)
+        oid = self.place().raise_for_status().json()["id"]
+        query = {"order_id":oid,"question":"Where is my order?"}
+        for _ in range(60):
+            self.c.post("support/ask",headers=headers(self.me),json=query).raise_for_status()
+        blocked = self.c.post("support/ask",headers=headers(self.me),json=query)
+        self.assertEqual(blocked.status_code,429)
+        self.assertEqual(blocked.json()["error"]["message"],"rate_limited")
+        self.c.post("support/ask",headers=headers(self.shop),json=query).raise_for_status()

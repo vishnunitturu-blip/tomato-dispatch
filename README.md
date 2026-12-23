@@ -94,3 +94,17 @@ Replace the hostname with an actual DNS name. For a managed Docker service mount
 Implemented M1–M6, local intent classification with read-only tools for M7, race checks, simulator and process-local rate limits (120 GPS updates per rider, 60 support calls per user and 60 seed calls globally per rolling minute). Demand-aware radius expansion and two-order trip planning are enabled. There is no surge pricing, external LLM or frontend. See architecture for operational limitations.
 
 OpenAI Codex generated the implementation, tests, simulator, deployment configuration and documentation from the challenge brief. Codex ran the local checks and corrected a foreign-key error during integration. Human code review, production hosting and external evaluator verification remain separate steps.
+
+### Render demo
+
+[Deploy the Blueprint on Render](https://render.com/deploy?repo=https://github.com/vishnunitturu-blip/tomato-dispatch). Set WEBHOOK_SECRET in the private setup prompt using the exact mock value in the challenge. The Blueprint generates an independent JWT secret. It requests one free Docker service in Singapore. Inspect the price before deploying. For the dashboard's public Git URL flow, copy the same settings from render.yaml and generate a random JWT_SECRET using Render's Generate button.
+
+The [free instance](https://render.com/docs/free) can take about a minute to wake after 15 idle minutes. SQLite data is lost on sleep, redeploy or restart. Create fresh actors after wake-up. This configuration is for short demonstrations. For uninterrupted evaluations use the persistent deployment above.
+
+To check a remote server from Windows, keep WEBHOOK_SECRET in the current terminal environment and run the commands below. The first request allows time for startup. Use only synthetic test data. The demo creates a real test order, signs a webhook, observes SSE, calls support and verifies delivery.
+
+```powershell
+$env:BASE_URL = "https://YOUR-SERVICE.onrender.com"
+Invoke-RestMethod "$env:BASE_URL/health" -TimeoutSec 120
+.\.venv\Scripts\python.exe demo.py
+```

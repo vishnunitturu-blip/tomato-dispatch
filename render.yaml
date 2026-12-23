@@ -1,0 +1,17 @@
+# Free, ephemeral demonstration only. See README before submitting a live URL.
+services:
+  - type: web
+    name: tomato-dispatch
+    runtime: docker
+    plan: free
+    region: singapore
+    healthCheckPath: /health
+    envVars:
+      - key: JWT_SECRET
+        generateValue: true
+      - key: WEBHOOK_SECRET
+        sync: false
+      - key: ENABLE_EVAL
+        value: "1"
+      - key: DB_PATH
+        value: /tmp/tomato.db
