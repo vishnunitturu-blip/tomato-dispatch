@@ -62,5 +62,5 @@ class Event(BaseModel):
 
 
 class Question(BaseModel):
-    order_id: Id
+    order_id: Id | None = None
     question: str = Field(min_length=1, max_length=500, validation_alias=AliasChoices("question","message"))

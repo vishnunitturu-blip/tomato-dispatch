@@ -43,7 +43,7 @@ Acceptance obtains the same write lock, checks rider identity, expiry, freshness
 
 ### What if the worker crashes or acceptance is late?
 
-An uncommitted transaction rolls back. A committed job survives process restart. The worker scans due jobs every 100 ms while idle. Offers expire at server time greater than or equal to their deadline even if the worker is behind. Accept after 30 seconds returns 409. An expired offer cannot be revived by a subsequent ping. The next eligible rider gets a different ID. A rider going offline after accepting stops producing live coordinates. Reassignment after acceptance requires operational intervention to avoid double pickup.
+An uncommitted transaction rolls back. A committed job survives process restart. The worker scans due jobs every 100 ms while idle. Offers expire at server time greater than or equal to their deadline even if the worker is behind. Accept after 30 seconds returns 409. An expired offer cannot be revived by a subsequent ping. The next eligible rider gets a different ID. A rider going offline after accepting stops producing live coordinates. About once per second the worker checks up to 12 READY assignments with GPS age of at least 60 seconds. It rechecks under BEGIN IMMEDIATE, expires the winning offer, clears the rider and restores the job atomically. If pickup committed first, recovery skips it. If recovery committed first, the old rider loses permission to pick up. A physical handoff requires confirmed pickup in the app. After pickup a stale location needs operational intervention.
 
 ### How location writes scale
 
@@ -57,7 +57,7 @@ SSE sends the initial authorized snapshot, checks every 400 ms, emits changes an
 
 Before pickup the path is rider to restaurant plus restaurant to drop-off with 90 seconds handling. After pickup only rider to destination remains. ETA uses 1.25 times straight-line distance at 24 km/h. There is no traffic feed. No fresh position means null ETA.
 
-A small multinomial Naive Bayes model scores English tracking and delay terms. get_order_status enforces ownership before returning live data. classify_delay maps evidence to an operational stage such as PAYMENT_PENDING or STALE_LOCATION. The answer renders only returned facts. Unknown queries receive a factual snapshot. No promised time, traffic incident or restaurant cause is inferred. This model has a small vocabulary and no measured general-language accuracy. The brief did not supply exact support tool names.
+A small multinomial Naive Bayes model scores English tracking and delay terms. get_order_status enforces ownership before returning live data. classify_delay maps evidence to an operational stage such as PAYMENT_PENDING or STALE_LOCATION. The answer renders only returned facts. When the customer omits the ID, find_active_order requires a single active order. Unknown questions get a scope message and a snapshot. The tool trace records functions executed for this request. No promised time, traffic incident or restaurant cause is inferred. This model has a small vocabulary and no measured general-language accuracy. The brief did not supply exact support tool names.
 
 ## Demand and shared trips
 

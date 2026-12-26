@@ -1,5 +1,9 @@
 # Tomato Dispatch
 
+[Live API](https://tomato-dispatch-4edt.onrender.com) · [Swagger](https://tomato-dispatch-4edt.onrender.com/docs) · [Health](https://tomato-dispatch-4edt.onrender.com/health)
+
+Free evaluation instance. Allow about a minute for a cold start. Data is temporary. Use synthetic accounts only.
+
 A one-city dispatch API with a durable SQLite queue, nearest-rider offers and customer SSE tracking. Python 3.12, FastAPI, PyJWT and SQLite with R*Tree. See [ARCHITECTURE.md](ARCHITECTURE.md) for the race walkthrough and limits.
 
 ## Start locally
@@ -38,6 +42,12 @@ No shared passwords. POST /api/eval/actors with the following body on an isolate
 
 Use the token in customers[0], restaurants[0] or riders[0] with Swagger Authorize. Switch tokens as the actor changes. For curl send Authorization: Bearer TOKEN. Tokens last 24 hours. Operators with access to the server environment can run python security.py privately for an admin JWT. Never share its output. New riders must ping before dispatch.
 
+The seed endpoint issues customer, rider and restaurant tokens only. To test admin access locally, run `python security.py` in a terminal using the same JWT_SECRET as your local server and paste the resulting token into Swagger Authorize on localhost. Public admin credentials would allow access to other users' orders.
+
+Support accepts a question alone for a customer with exactly one active order. Include order_id when there are several orders, when asking about a closed order or when using another role. Admins can inspect the delay_reason field using the same support endpoint. Cancellation and refund requests are outside the support tool's scope.
+
+After 60 seconds of rider silence the worker releases a READY assignment and requeues it on the next recovery scan. PICKED_UP orders stay assigned. Confirm pickup online before handing over food.
+
 | Step | Request | Actor and body |
 | --- | --- | --- |
 | 1 | POST /api/riders/{id}/location | Rider every 5 s, `{"lat":13.051,"lng":80.241}` |
@@ -73,7 +83,7 @@ python simulate.py
 python simulate.py 300
 ```
 
-The demo checks a complete order and SSE. The simulator seeds 100 moving riders and 200 orders by default. It simulates delivery after six seconds, checks winner uniqueness and peak concurrent load, and fails after 120 seconds. Use separate databases because earlier online riders can reserve new offers for 60 seconds. The local 300-order run took 34.33 seconds with peak 2 and zero duplicate winners. This measures synthetic loopback traffic only.
+The demo checks a complete order and SSE. The simulator seeds 100 moving riders and 200 orders by default. It simulates delivery after six seconds, checks winner uniqueness and peak concurrent load, and fails after 120 seconds. Use separate databases because earlier online riders can reserve new offers for 60 seconds. The December 26 local 300-order run took 19.08 seconds with peak 2 and zero duplicate winners. This measures synthetic loopback traffic only.
 
 ## Deployment
 
@@ -93,7 +103,7 @@ Replace the hostname with an actual DNS name. For a managed Docker service mount
 
 Implemented M1–M6, local intent classification with read-only tools for M7, race checks, simulator and process-local rate limits (120 GPS updates per rider, 60 support calls per user and 60 seed calls globally per rolling minute). Demand-aware radius expansion and two-order trip planning are enabled. There is no surge pricing, external LLM or frontend. See architecture for operational limitations.
 
-OpenAI Codex generated the implementation, tests, simulator, deployment configuration and documentation from the challenge brief. Codex ran the local checks and corrected a foreign-key error during integration. Human code review, production hosting and external evaluator verification remain separate steps.
+OpenAI Codex generated the implementation, tests, simulator, deployment configuration and documentation from the challenge brief. Codex ran the local checks and corrected a foreign-key error during integration. Codex also deployed the free demo and updated rider recovery and support after review. Human code review and external evaluation remain separate steps.
 
 ### Render demo
 

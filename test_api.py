@@ -135,14 +135,20 @@ class API(unittest.TestCase):
         self.assertEqual(new["order_id"],oid)
         self.assertEqual(self.accept(self.a,old).status_code,409)
         self.accept(self.b,new).raise_for_status()
-        time.sleep(30.2)
+        time.sleep(31.5)
         reply = self.c.post("support/ask",headers=headers(self.me),
                             json=dict(order_id=oid,question="why is it late?")).json()
-        self.assertEqual(reply["delay_reason"],"STALE_LOCATION")
+        self.assertEqual(reply["delay_reason"],"DISPATCH_PENDING")
         self.assertEqual(reply["intent"],"delay")
-        self.ready("offline")
+        # Both riders have stopped pinging.
         time.sleep(1.2)
         self.assertFalse(self.offers(self.a) or self.offers(self.b))
+
+        self.ping(self.a,0)
+        replacement = self.wait(self.a)
+        self.assertEqual(replacement["order_id"],oid)
+        self.assertEqual(self.change(oid,"PICKED_UP",self.b).status_code,403)
+        self.accept(self.a,replacement).raise_for_status()
 
     def test_tracking(self):
         self.seed(14)
@@ -225,6 +231,34 @@ class API(unittest.TestCase):
         self.assertEqual(reply["order"]["status"],"PLACED")
         self.assertEqual(self.change(oid,"ACCEPTED",admin).status_code,409)
         self.change(oid,"CANCELLED",admin).raise_for_status()
+
+    def test_support_scope(self):
+        self.seed(20)
+        oid = self.place().json()["id"]
+        def ask(question):
+            return self.c.post("support/ask",headers=headers(self.me),json=dict(question=question))
+        reply = ask("Where is my order?").raise_for_status().json()
+        self.assertEqual(reply["order"]["id"],oid)
+        self.assertEqual(reply["tool_calls"],["find_active_order","get_order_status","classify_delay"])
+        for msg in ("Cancel my order","My food is cold"):
+            self.assertEqual(ask(msg).json()["intent"],"unknown")
+        self.place("two").raise_for_status()
+        self.assertEqual(ask("Why is it late?").status_code,422)
+
+    def test_no_reassignment_after_pickup(self):
+        from store import write
+        import dispatch
+        self.seed(21)
+        self.ping(self.a,0)
+        oid = self.ready()
+        self.accept(self.a,self.wait(self.a)).raise_for_status()
+        self.change(oid,"PICKED_UP",self.a).raise_for_status()
+        with write() as q:
+            q("UPDATE actors SET seen=seen-61 WHERE id=?", (self.a["id"],))
+        dispatch.recover_silent_riders()
+        response = self.c.get("orders/"+oid,headers=headers(self.me)).json()
+        self.assertEqual(response["rider_id"],self.a["id"])
+        self.change(oid,"DELIVERED",self.a).raise_for_status()
 
     def test_rate_limit_is_per_actor(self):
         self.seed(19)

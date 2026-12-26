@@ -3,6 +3,7 @@ from collections import Counter
 from math import log
 import re
 import time
+from store import db, require
 from tracking import authorized, snapshot
 
 TRAIN = {
@@ -15,7 +16,9 @@ VOCAB = set().union(*COUNTS.values())
 
 def intent(question):
     words = [w for w in re.findall("[a-z']+", question.lower()) if w in VOCAB]
-    if not words:
+    if re.search(r"\b(cancel|refund|cold|complaint|change|wrong|damaged)\b", question.lower()):
+        return "unknown"
+    if not set(words) - {"my","order","food","why","taking","long","yet","hasn't"}:
         return "unknown"
     def score(label):
         counts = COUNTS[label]
@@ -45,10 +48,32 @@ def classify_delay(o):
     return "IN_TRANSIT", "Delivery is underway."
 
 
+def find_active_order(user):
+    require(user["role"] == "customer", 422, "order_id_required")
+    rows = db().execute("""SELECT id FROM orders WHERE customer_id=?
+                          AND status NOT IN ('CANCELLED','DELIVERED') LIMIT 2""",
+                        (user["sub"],)).fetchall()
+    require(rows, 404, "no_active_order")
+    require(len(rows) == 1, 422, "multiple_active_orders_provide_order_id")
+    return rows[0]["id"]
+
+
 def ask(oid, question, user):
     label = intent(question)
-    o = get_order_status(oid, user)
-    code, note = classify_delay(o)
+    calls = []
+
+    def call(tool, *args):
+        result = tool(*args)
+        calls.append(tool.__name__)
+        return result
+
+    if oid is None:
+        oid = call(find_active_order, user)
+    o = call(get_order_status, oid, user)
+    if label == "unknown":
+        return dict(intent=label, tool_calls=calls, order=o,
+                    answer="I can only check delivery status or explain delays. No changes were made.")
+    code, note = call(classify_delay, o)
     answer = f"Order {oid} is {o['status']}. {note}"
     if label == "delay":
         answer += " No promised delivery time is recorded, so lateness is unconfirmed."
@@ -57,4 +82,4 @@ def ask(oid, question, user):
         answer += f" Rider near {p['lat']:.5f}, {p['lng']:.5f}. Estimated {o['eta_seconds']} seconds remaining."
     return dict(answer=answer, intent=label, order=o, delay_reason=code,
                 seconds_in_stage=int(time.time()-o["changed"]),
-                tool_calls=["get_order_status", "classify_delay"])
+                tool_calls=calls)

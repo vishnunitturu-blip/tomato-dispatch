@@ -28,6 +28,22 @@ def nearest(q, oid, now, radius=RADIUS):
     return min((c for c in candidates if c[1] <= radius), default=None)
 
 
+STALE = """SELECT o.id FROM orders o JOIN actors a ON a.id=o.rider_id
+           WHERE o.status='READY' AND a.seen<=? LIMIT 12"""
+
+
+def recover_silent_riders():
+    cutoff = time.time() - 60
+    if not db().execute(STALE, (cutoff,)).fetchone():
+        return
+    # Recheck under the same writer lock used by pickup, cancellation and GPS.
+    with write() as q:
+        for (oid,) in q(STALE, (cutoff,)).fetchall():
+            q("UPDATE offers SET state='expired' WHERE order_id=? AND state='won'", (oid,))
+            q("UPDATE orders SET rider_id=NULL,changed=? WHERE id=?", (time.time(), oid))
+            q("INSERT INTO jobs VALUES(?,?)", (oid, time.time()))
+
+
 def tick():
     if not db().execute("SELECT 1 FROM jobs WHERE due<=? LIMIT 1", (time.time(),)).fetchone():
         return False
@@ -54,8 +70,12 @@ def tick():
 
 
 def worker(stop):
+    next_check = 0
     while not stop.is_set():
         try:
+            if time.monotonic() >= next_check:
+                recover_silent_riders()
+                next_check = time.monotonic() + 1
             stop.wait(.005 if tick() else .1)
         except Exception:
             logging.exception("Dispatch transaction rolled back")

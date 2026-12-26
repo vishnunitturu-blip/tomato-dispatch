@@ -48,6 +48,7 @@ def init():
       rider_id TEXT REFERENCES actors(id), status TEXT, total INTEGER, paid INTEGER DEFAULT 0,
       lat REAL, lng REAL, created REAL, changed REAL, idem TEXT, payload TEXT,
       UNIQUE(customer_id,idem));
+    CREATE INDEX IF NOT EXISTS ready_riders ON orders(rider_id) WHERE status='READY';
     CREATE INDEX IF NOT EXISTS active ON orders(rider_id,status);
     CREATE TABLE IF NOT EXISTS payments(id TEXT PRIMARY KEY, order_id TEXT UNIQUE REFERENCES orders);
     CREATE TABLE IF NOT EXISTS jobs(order_id TEXT PRIMARY KEY REFERENCES orders, due REAL);
